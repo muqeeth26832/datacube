@@ -71,7 +71,8 @@ def exp_size():
 
 # ---------- Experiment 2: Time vs Threads ----------
 def exp_threads():
-    threads_list = [2, 4, 8, 16, 32]
+    # threads_list = [2, 4, 8, 16, 32]
+    threads_list = [x for x in range(2,40,4)]
     LAT, LON, T = 1000, 1000, T_FIXED
     ct, clat, clon, gran = 2, 10, 10, 4
 
@@ -97,59 +98,85 @@ def exp_threads():
     plot_all(df, "threads", "Threads", "Exp2: Time vs Threads", fixed, "exp2.png")
 
 
-# ---------- Experiment 3: Time vs Chunk Volume ----------
+# ---------- Experiment 3: Time vs Chunk Size (as % of data) ----------
 def exp_chunk():
-    sizes = [10, 20, 30, 40, 50]
+    # Chunk size expressed as a percentage of the data dimension.
+    # T=400, LAT=1000, LON=1000
+    #   1% → ct=4,  clat=10, clon=10  → 100×100×100 = 1 000 000 chunks
+    #   5% → ct=20, clat=50, clon=50  →  20×20×20   =     8 000 chunks
+    #  10% → ct=40, clat=100,clon=100 →  10×10×10   =     1 000 chunks
+    #  15% → ct=60, clat=150,clon=150 →   7×7×7     ≈       343 chunks
+    #  25% → ct=100,clat=250,clon=250 →   4×4×4     ≈        64 chunks
+    # percentages = [1, 5, 10, 15, 25]
+    percentages = [x for x in range(5,100,5)]
     LAT, LON, T = 1000, 1000, T_FIXED
-    threads, ct, gran = 16, 2, 4
+    threads, gran = 16, 4
 
     seq_val = seq(LAT, LON, T)
     omp_val = omp(LAT, LON, T)
 
     rows = []
-    for s in sizes:
-        print(f"[Exp3] chunk={s}")
+    for pct in percentages:
+        ct   = max(1, int(round(T   * pct / 100)))
+        clat = max(1, int(round(LAT * pct / 100)))
+        clon = max(1, int(round(LON * pct / 100)))
+        print(f"[Exp3] chunk={pct}%  →  ct={ct}, clat={clat}, clon={clon}")
         rows.append({
-            "chunk_size": s,
-            "seq":     seq_val,
-            "static":  static(LAT, LON, T, threads, ct, s, s),
-            "dynamic": dynamic(LAT, LON, T, threads, ct, s, s, gran),
-            "omp":     omp_val,
+            "chunk_pct": pct,
+            "seq":       seq_val,
+            "static":    static(LAT, LON, T, threads, ct, clat, clon),
+            "dynamic":   dynamic(LAT, LON, T, threads, ct, clat, clon, gran),
+            "omp":       omp_val,
         })
 
     df = pd.DataFrame(rows)
     df.to_csv(DATA_DIR / "exp3_chunk.csv", index=False)
 
-    fixed = f"LAT={LAT}  LON={LON}  T={T}  threads={threads}  ct={ct}  gran={gran}"
-    plot_all(df, "chunk_size", "Chunk Size", "Exp3: Time vs Chunk", fixed, "exp3.png")
+    fixed = f"LAT={LAT}  LON={LON}  T={T}  threads={threads}  gran={gran}"
+    plot_all(df, "chunk_pct", "Chunk Size (% of data dimension)",
+             "Exp3: Time vs Chunk Size", fixed, "exp3.png")
 
 
-# ---------- Experiment 4: Time vs Granularity ----------
+# ---------- Experiment 4: Time vs Granularity (as % of chunks/thread) ----------
 def exp_granularity():
-    grans = [1, 2, 4, 6, 8, 10]
+    # Chunk = 10% of data → ct=40, clat=100, clon=100 → 10×10×10 = 1 000 chunks
+    # 16 threads → ~62 chunks/thread.
+    # Granularity expressed as % of chunks/thread — how many chunks fetched per trip:
+    #    1% → ~1  (very fine-grained, high queue contention)
+    #    5% → ~3
+    #   10% → ~6
+    #   25% → ~15
+    #   50% → ~31
+    #  100% → ~62 (grab all at once ≈ static)
+    gran_pcts = [x for x in range(5,100,5)]
     LAT, LON, T = 1000, 1000, T_FIXED
-    threads, ct, clat, clon = 16, 2, 10, 10
+    threads, ct, clat, clon = 16, 40, 100, 100
 
-    seq_val   = seq(LAT, LON, T)
-    omp_val   = omp(LAT, LON, T)
+    total_chunks = ((T + ct - 1) // ct) * ((LAT + clat - 1) // clat) * ((LON + clon - 1) // clon)
+    chunks_per_thread = total_chunks / threads
+
+    seq_val    = seq(LAT, LON, T)
+    omp_val    = omp(LAT, LON, T)
     static_val = static(LAT, LON, T, threads, ct, clat, clon)
 
     rows = []
-    for g in grans:
-        print(f"[Exp4] gran={g}")
+    for g_pct in gran_pcts:
+        g = max(1, int(round(chunks_per_thread * g_pct / 100)))
+        print(f"[Exp4] gran={g_pct}% → {g} chunks/fetch  (total={total_chunks}, cpt={chunks_per_thread:.1f})")
         rows.append({
-            "granularity": g,
-            "seq":     seq_val,
-            "static":  static_val,
-            "dynamic": dynamic(LAT, LON, T, threads, ct, clat, clon, g),
-            "omp":     omp_val,
+            "gran_pct": g_pct,
+            "seq":       seq_val,
+            "static":    static_val,
+            "dynamic":   dynamic(LAT, LON, T, threads, ct, clat, clon, g),
+            "omp":       omp_val,
         })
 
     df = pd.DataFrame(rows)
     df.to_csv(DATA_DIR / "exp4_granularity.csv", index=False)
 
     fixed = f"LAT={LAT}  LON={LON}  T={T}  threads={threads}  ct={ct}  clat={clat}  clon={clon}"
-    plot_all(df, "granularity", "Granularity", "Exp4: Time vs Granularity", fixed, "exp4.png")
+    plot_all(df, "gran_pct", "Granularity (% of chunks/thread)",
+             "Exp4: Time vs Granularity", fixed, "exp4.png")
 
 
 # ---------- plot ----------
@@ -161,8 +188,8 @@ def plot_all(df, x_col, xlabel, title, fixed_info, filename):
 
     plt.xlabel(xlabel)
     plt.ylabel("Time (s)")
-    plt.title(title)
-    plt.suptitle(fixed_info, fontsize=8, color='gray', y=0.90)
+    plt.title(title, pad=20)
+    plt.suptitle(fixed_info, fontsize=8, color='gray', y=0.97)
     plt.legend()
     plt.grid(alpha=0.3)
 

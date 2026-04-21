@@ -16,7 +16,7 @@
 #include <stdexcept>
 #include <new>
 
-namespace olap_experiments {
+namespace olap {
 
 constexpr std::size_t DEFAULT_MEMORY_LIMIT_BYTES = 8ULL * 1024ULL * 1024ULL * 1024ULL;
 
@@ -34,6 +34,18 @@ inline void check_memory_limit(std::size_t requested, std::size_t limit = DEFAUL
         throw MemoryLimitExceeded(requested, limit);
     }
 }
+
+struct ChunkDim {
+    std::size_t lat;
+    std::size_t lon;
+    std::size_t t;
+};
+
+struct Block {
+    size_t lat_s, lat_e;
+    size_t lon_s, lon_e;
+    size_t t_s, t_e;
+};
 
 template<typename Agg>
 inline std::size_t estimate_local_buffer_size(
@@ -68,49 +80,14 @@ inline std::size_t estimate_total_memory(
     return locals + blocks + result;
 }
 
-struct Area {
-    std::array<std::size_t, 2> lat;
-    std::array<std::size_t, 2> lon;
-};
-
-struct Duration {
-    std::size_t t_start;
-    std::size_t t_end;
-};
-
-struct ChunkDim {
-    std::size_t lat;
-    std::size_t lon;
-    std::size_t t;
-};
-
-struct MeanAgg {
-    double sum{0.0};
-    std::size_t count{0};
-
-    inline void update(double v) {
-        if (v >= 0) { sum += v; count++; }
-    }
-    inline void merge(const MeanAgg& o) { sum += o.sum; count += o.count; }
-    inline double finalize() const { return count > 0 ? sum / count : -1; }
-};
-
-inline auto mean_agg_factory = []() { return MeanAgg{}; };
-
-struct Block {
-    size_t lat_s, lat_e;
-    size_t lon_s, lon_e;
-    size_t t_s, t_e;
-};
-
-template<typename Dtype, typename Agg>
+template<typename Dtype, typename Agg, typename AggFactory>
 inline void process_block(
     const SimpleCube<Dtype>& cube,
     std::vector<std::vector<Agg>>& local,
     const Block& b,
     size_t lat_off,
     size_t lon_off,
-    std::function<Agg()> make_agg)
+    AggFactory make_agg)
 {
     for (size_t i = b.lat_s; i < b.lat_e; ++i) {
         for (size_t j = b.lon_s; j < b.lon_e; ++j) {
@@ -390,4 +367,4 @@ SimpleCube<Dtype> RollupOmp(
     return result;
 }
 
-} // namespace olap_experiments
+} // namespace olap

@@ -56,11 +56,13 @@ int main(int argc, char* argv[]) {
     Duration D{0, T};
 
     double time_taken = 0.0;
+    double result_val = 0.0;
 
     // ---------------- SEQ ----------------
     if (mode == "seq") {
         time_taken = benchmark([&]() {
-            return FullSeq(cube, A, D, mean_agg_factory);
+            result_val = FullSeq(cube, A, D, mean_agg_factory);
+            return result_val;
         });
     }
 
@@ -79,7 +81,8 @@ int main(int argc, char* argv[]) {
         SubCubeSize S{ct, clat, clon};
 
         time_taken = benchmark([&]() {
-            return FullStatic(cube, A, D, mean_agg_factory, threads, S);
+            result_val = FullStatic(cube, A, D, mean_agg_factory, threads, S);
+            return result_val;
         });
     }
 
@@ -99,14 +102,16 @@ int main(int argc, char* argv[]) {
         SubCubeSize S{ct, clat, clon};
 
         time_taken = benchmark([&]() {
-            return FullDynamic(cube, A, D, mean_agg_factory, threads, S, gran);
+            result_val = FullDynamic(cube, A, D, mean_agg_factory, threads, S, gran);
+            return result_val;
         });
     }
 
     // ---------------- OPENMP ----------------
     else if (mode == "omp") {
         time_taken = benchmark([&]() {
-            return FullOMPSimple(cube, A, D);
+            result_val = FullOMPSimple(cube, A, D);
+            return result_val;
         });
     }
 
@@ -116,7 +121,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ---------- output ----------
-    cout << time_taken << endl;
+    cout << time_taken << "," << result_val << endl;
 
     return 0;
 }

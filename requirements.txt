@@ -1,0 +1,8 @@
+streamlit
+plotly
+zarr
+xarray
+numpy
+pandas
+folium
+streamlit-folium

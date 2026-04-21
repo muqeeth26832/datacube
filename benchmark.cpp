@@ -69,22 +69,35 @@ SimpleCube<float> load_from_file(const string& filename, size_t T, size_t LAT, s
 }
 
 int main(int argc, char* argv[]) {
-    if (argc < 5) {
-        cerr << "Usage: ./benchmark <mode> LAT LON T [--data-file FILE]" << endl;
+    if (argc < 6) {
+        cerr << "Usage: ./benchmark <full|rollup> <mode> LAT LON T [--data-file FILE] [params...]" << endl;
+        cerr << "Operations: full, rollup" << endl;
         cerr << "Modes: seq, static, dynamic, omp" << endl;
+        cerr << "Example: ./benchmark full seq 100 100 50" << endl;
+        cerr << "         ./benchmark rollup static 100 100 50 4 5 10 10 --data-file data.bin" << endl;
         return 1;
     }
 
-    string mode = argv[1];
-    size_t LAT = stoul(argv[2]);
-    size_t LON = stoul(argv[3]);
-    size_t T = stoul(argv[4]);
+    string operation = argv[1];
+    string mode = argv[2];
+    size_t LAT = 0, LON = 0, T = 0;
+    try {
+        LAT = stoul(argv[3]);
+        LON = stoul(argv[4]);
+        T = stoul(argv[5]);
+    } catch (const std::exception& e) {
+        cerr << "Parse error: " << e.what() << endl;
+        cerr << "argv[3]=" << argv[3] << " argv[4]=" << argv[4] << " argv[5]=" << argv[5] << endl;
+        return 1;
+    }
 
     string data_file;
     bool use_file = false;
-    if (argc > 5 && string(argv[5]) == "--data-file") {
-        data_file = argv[6];
+    int data_file_idx = 6;
+    if (argc > 6 && string(argv[6]) == "--data-file") {
+        data_file = argv[7];
         use_file = true;
+        data_file_idx = 8;
     }
 
     SimpleCube<float> cube = generate_cube(T, LAT, LON);
@@ -92,67 +105,73 @@ int main(int argc, char* argv[]) {
         cube = load_from_file(data_file, T, LAT, LON);
     }
 
-    Area A{{0, LAT}, {0, LON}};
-    Duration D{0, T};
-
     double time_taken = 0.0;
     double result = 0.0;
 
-    if (mode == "seq") {
-        auto [time, res] = benchmark([&]() {
-            return FullSeq<float>(cube, A, D, mean_agg_factory);
-        });
-        time_taken = time;
-        result = res;
-    }
-    else if (mode == "static") {
-        size_t arg_idx = use_file ? 7 : 5;
-        if (argc < arg_idx + 3) {
-            cerr << "static: need threads + chunk sizes" << endl;
+    if (operation == "full") {
+        olap::Area A{{0, LAT}, {0, LON}};
+        olap::Duration D{0, T};
+
+        if (mode == "seq") {
+            auto [time, res] = benchmark([&]() {
+                return olap::FullSeq<float>(cube, A, D, olap::mean_agg_factory);
+            });
+            time_taken = time;
+            result = res;
+        }
+        else if (mode == "static") {
+            int arg_idx = use_file ? data_file_idx : 6;
+            if (argc < arg_idx + 3) {
+                cerr << "static: need threads + chunk sizes" << endl;
+                return 1;
+            }
+            size_t threads = stoul(argv[arg_idx]);
+            size_t ct = stoul(argv[arg_idx + 1]);
+            size_t clat = stoul(argv[arg_idx + 2]);
+            size_t clon = stoul(argv[arg_idx + 3]);
+
+            olap::SubCubeSize S{ct, clat, clon};
+
+            auto [time, res] = benchmark([&]() {
+                return olap::FullStatic<float>(cube, A, D, olap::mean_agg_factory, threads, S);
+            });
+            time_taken = time;
+            result = res;
+        }
+        else if (mode == "dynamic") {
+            int arg_idx = use_file ? data_file_idx : 6;
+            if (argc < arg_idx + 4) {
+                cerr << "dynamic: need threads + chunk + granularity" << endl;
+                return 1;
+            }
+            size_t threads = stoul(argv[arg_idx]);
+            size_t ct = stoul(argv[arg_idx + 1]);
+            size_t clat = stoul(argv[arg_idx + 2]);
+            size_t clon = stoul(argv[arg_idx + 3]);
+            size_t gran = stoul(argv[arg_idx + 4]);
+
+            olap::SubCubeSize S{ct, clat, clon};
+
+            auto [time, res] = benchmark([&]() {
+                return olap::FullDynamic<float>(cube, A, D, olap::mean_agg_factory, threads, S, gran);
+            });
+            time_taken = time;
+            result = res;
+        }
+        else if (mode == "omp") {
+            auto [time, res] = benchmark([&]() {
+                return olap::FullOMPSimple<float>(cube, A, D);
+            });
+            time_taken = time;
+            result = res;
+        }
+        else {
+            cerr << "Unknown mode: " << mode << endl;
             return 1;
         }
-        size_t threads = stoul(argv[arg_idx]);
-        size_t ct = stoul(argv[arg_idx + 1]);
-        size_t clat = stoul(argv[arg_idx + 2]);
-        size_t clon = stoul(argv[arg_idx + 3]);
-
-        SubCubeSize S{ct, clat, clon};
-
-        auto [time, res] = benchmark([&]() {
-            return FullStatic<float>(cube, A, D, mean_agg_factory, threads, S);
-        });
-        time_taken = time;
-        result = res;
-    }
-    else if (mode == "dynamic") {
-        size_t arg_idx = use_file ? 7 : 5;
-        if (argc < arg_idx + 4) {
-            cerr << "dynamic: need threads + chunk + granularity" << endl;
-            return 1;
-        }
-        size_t threads = stoul(argv[arg_idx]);
-        size_t ct = stoul(argv[arg_idx + 1]);
-        size_t clat = stoul(argv[arg_idx + 2]);
-        size_t clon = stoul(argv[arg_idx + 3]);
-        size_t gran = stoul(argv[arg_idx + 4]);
-
-        SubCubeSize S{ct, clat, clon};
-
-        auto [time, res] = benchmark([&]() {
-            return FullDynamic<float>(cube, A, D, mean_agg_factory, threads, S, gran);
-        });
-        time_taken = time;
-        result = res;
-    }
-    else if (mode == "omp") {
-        auto [time, res] = benchmark([&]() {
-            return FullOMPSimple<float>(cube, A, D);
-        });
-        time_taken = time;
-        result = res;
     }
     else {
-        cerr << "Unknown mode: " << mode << endl;
+        cerr << "Only 'full' operation supported currently. Rollup planned for future." << endl;
         return 1;
     }
 

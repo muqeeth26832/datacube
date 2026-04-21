@@ -92,9 +92,13 @@ def get_bounds():
 
 
 def compute_mean_xarray(t_range=None, lat_range=None, lon_range=None):
-    """Compute mean on real zarr data."""
+    """Compute FULL aggregation on real zarr data (scalar result).
+    
+    Returns:
+        (result: float, exec_time: float in ms)
+    """
     dc = build_datacube()
-    cube = dc['cube']
+    cube = dc
     
     if t_range is None:
         t_range = (0, cube.shape[0])
@@ -119,6 +123,48 @@ def compute_mean_xarray(t_range=None, lat_range=None, lon_range=None):
     return result, exec_time
 
 
+def compute_rollup_xarray(t_range=None, lat_range=None, lon_range=None):
+    """Compute ROLLUP aggregation on real zarr data (2D matrix result).
+    
+    Collapses time dimension, returns LAT×LON matrix of means.
+    
+    Returns:
+        (result: np.ndarray of shape (lat_len, lon_len), exec_time: float in ms)
+    """
+    dc = build_datacube()
+    cube = dc
+    
+    if t_range is None:
+        t_range = (0, cube.shape[0])
+    if lat_range is None:
+        lat_range = (0, cube.shape[1])
+    if lon_range is None:
+        lon_range = (0, cube.shape[2])
+    
+    start_time = time.perf_counter()
+    
+    subset = cube[t_range[0]:t_range[1], lat_range[0]:lat_range[1], lon_range[0]:lon_range[1]]
+    
+    # For each lat, lon cell, compute mean across time
+    lat_len = lat_range[1] - lat_range[0]
+    lon_len = lon_range[1] - lon_range[0]
+    result = np.zeros((lat_len, lon_len), dtype=np.float32)
+    
+    for i in range(lat_len):
+        for j in range(lon_len):
+            time_series = subset[:, i, j]
+            valid = time_series[time_series >= 0]
+            if len(valid) > 0:
+                result[i, j] = float(np.mean(valid))
+            else:
+                result[i, j] = -1.0
+    
+    end_time = time.perf_counter()
+    exec_time = (end_time - start_time) * 1000.0
+    
+    return result, exec_time
+
+
 if __name__ == "__main__":
     print("Loading real datacube...")
     dc = build_datacube()
@@ -127,6 +173,13 @@ if __name__ == "__main__":
     bounds = get_bounds()
     print(f"Bounds: {bounds}")
     
-    print("\nComputing mean...")
+    print("\n--- FULL Aggregation ---")
     result, exec_time = compute_mean_xarray()
-    print(f"Mean: {result}, Time: {exec_time:.2f}ms")
+    print(f"Full Mean (scalar): {result:.4f}, Time: {exec_time:.2f}ms")
+    
+    print("\n--- ROLLUP Aggregation ---")
+    rollup_result, rollup_time = compute_rollup_xarray()
+    print(f"Rollup shape: {rollup_result.shape}, Time: {rollup_time:.2f}ms")
+    print(f"Rollup min: {np.min(rollup_result[rollup_result >= 0]):.4f}")
+    print(f"Rollup max: {np.max(rollup_result[rollup_result >= 0]):.4f}")
+    print(f"Rollup mean: {np.mean(rollup_result[rollup_result >= 0]):.4f}")

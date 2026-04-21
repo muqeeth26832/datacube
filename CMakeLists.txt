@@ -17,7 +17,6 @@ set(BUILDER_SOURCES
 
 add_executable(benchmark benchmark.cpp)
 target_sources(benchmark PRIVATE 
-    ${ZARR_LOADER_SOURCES}
     ${BUILDER_SOURCES}
 )
 target_include_directories(benchmark PRIVATE src)

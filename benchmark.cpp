@@ -192,27 +192,14 @@ int main(int argc, char* argv[]) {
     else if (operation == "rollup") {
         olap::Area A{{0, LAT}, {0, LON}};
         olap::Duration D{0, T};
+        SimpleCube<float> result_cube(1, 1, 1);  // placeholder
         
         if (mode == "seq") {
             auto [time, res] = benchmark_rollup([&]() {
                 return olap::RollupSeq<float>(cube, A, D, olap::mean_agg_factory);
             });
             time_taken = time;
-            // For rollup, output a representative value (e.g., mean of output)
-            result = 0.0;
-            int count = 0;
-            for (size_t i = 0; i < res.time_dim(); ++i) {
-                for (size_t j = 0; j < res.lat_dim(); ++j) {
-                    for (size_t k = 0; k < res.lon_dim(); ++k) {
-                        float val = res.at(i, j, k);
-                        if (val >= 0) {
-                            result += val;
-                            count++;
-                        }
-                    }
-                }
-            }
-            result = count > 0 ? result / count : -1.0;
+            result_cube = res;
         }
         else if (mode == "static") {
             int arg_idx = use_file ? data_file_idx : 6;
@@ -225,26 +212,13 @@ int main(int argc, char* argv[]) {
             size_t clat = stoul(argv[arg_idx + 2]);
             size_t clon = stoul(argv[arg_idx + 3]);
 
-            olap::ChunkDim cd{ct, clat, clon};
+            olap::SubCubeSize S{ct, clat, clon};
 
             auto [time, res] = benchmark_rollup([&]() {
-                return olap::RollupStatic<float>(cube, A, D, olap::mean_agg_factory, threads, cd);
+                return olap::RollupStatic<float>(cube, A, D, olap::mean_agg_factory, threads, S);
             });
             time_taken = time;
-            result = 0.0;
-            int count = 0;
-            for (size_t i = 0; i < res.time_dim(); ++i) {
-                for (size_t j = 0; j < res.lat_dim(); ++j) {
-                    for (size_t k = 0; k < res.lon_dim(); ++k) {
-                        float val = res.at(i, j, k);
-                        if (val >= 0) {
-                            result += val;
-                            count++;
-                        }
-                    }
-                }
-            }
-            result = count > 0 ? result / count : -1.0;
+            result_cube = res;
         }
         else if (mode == "dynamic") {
             int arg_idx = use_file ? data_file_idx : 6;
@@ -258,26 +232,13 @@ int main(int argc, char* argv[]) {
             size_t clon = stoul(argv[arg_idx + 3]);
             size_t gran = stoul(argv[arg_idx + 4]);
 
-            olap::ChunkDim cd{ct, clat, clon};
+            olap::SubCubeSize S{ct, clat, clon};
 
             auto [time, res] = benchmark_rollup([&]() {
-                return olap::RollupDynamic<float>(cube, A, D, olap::mean_agg_factory, threads, cd, gran);
+                return olap::RollupDynamic<float>(cube, A, D, olap::mean_agg_factory, threads, S, gran);
             });
             time_taken = time;
-            result = 0.0;
-            int count = 0;
-            for (size_t i = 0; i < res.time_dim(); ++i) {
-                for (size_t j = 0; j < res.lat_dim(); ++j) {
-                    for (size_t k = 0; k < res.lon_dim(); ++k) {
-                        float val = res.at(i, j, k);
-                        if (val >= 0) {
-                            result += val;
-                            count++;
-                        }
-                    }
-                }
-            }
-            result = count > 0 ? result / count : -1.0;
+            result_cube = res;
         }
         else if (mode == "omp") {
             int arg_idx = use_file ? data_file_idx : 6;
@@ -290,31 +251,34 @@ int main(int argc, char* argv[]) {
             size_t clat = stoul(argv[arg_idx + 2]);
             size_t clon = stoul(argv[arg_idx + 3]);
 
-            olap::ChunkDim cd{ct, clat, clon};
+            olap::SubCubeSize S{ct, clat, clon};
 
             auto [time, res] = benchmark_rollup([&]() {
-                return olap::RollupOmp<float>(cube, A, D, olap::mean_agg_factory, threads, cd);
+                return olap::RollupOmp<float>(cube, A, D, olap::mean_agg_factory, threads, S);
             });
             time_taken = time;
-            result = 0.0;
-            int count = 0;
-            for (size_t i = 0; i < res.time_dim(); ++i) {
-                for (size_t j = 0; j < res.lat_dim(); ++j) {
-                    for (size_t k = 0; k < res.lon_dim(); ++k) {
-                        float val = res.at(i, j, k);
-                        if (val >= 0) {
-                            result += val;
-                            count++;
-                        }
-                    }
-                }
-            }
-            result = count > 0 ? result / count : -1.0;
+            result_cube = res;
         }
         else {
             cerr << "Unknown mode: " << mode << endl;
             return 1;
         }
+        
+        // Output: time_ms,lat_dim,lon_dim
+        // Save the 2D matrix to stdout as JSON
+        cout << time_taken * 1000.0 << "," << result_cube.lat_dim() << "," << result_cube.lon_dim() << endl;
+        
+        // Write matrix data to stdout (after CSV line)
+        // Format: space-separated floats for easy parsing
+        for (size_t j = 0; j < result_cube.lat_dim(); ++j) {
+            for (size_t k = 0; k < result_cube.lon_dim(); ++k) {
+                cout << result_cube.at(0, j, k);
+                if (k < result_cube.lon_dim() - 1) cout << " ";
+            }
+            cout << "\n";
+        }
+        
+        return 0;
     }
     else {
         cerr << "Unknown operation: " << operation << ". Supported: 'full', 'rollup'" << endl;

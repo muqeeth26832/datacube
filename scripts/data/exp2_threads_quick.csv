@@ -1,0 +1,13 @@
+threads,mode,dist,time
+2,static,gaussian,0.00132399
+2,dynamic,gaussian,0.00094162
+2,static,skewed,0.000874286
+2,dynamic,skewed,0.000904121
+4,static,gaussian,0.000546109
+4,dynamic,gaussian,0.000577376
+4,static,skewed,0.000563169
+4,dynamic,skewed,0.000644073
+8,static,gaussian,0.00074344
+8,dynamic,gaussian,0.000570308
+8,static,skewed,0.000553409
+8,dynamic,skewed,0.000705758

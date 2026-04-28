@@ -1,0 +1,17 @@
+chunk,mode,dist,time
+20,static,gaussian,0.000618357
+20,dynamic,gaussian,0.000531392
+20,static,skewed,0.000606831
+20,dynamic,skewed,0.000583018
+40,static,gaussian,0.00109908
+40,dynamic,gaussian,0.000619686
+40,static,skewed,0.000665099
+40,dynamic,skewed,0.000535262
+60,static,gaussian,0.000593011
+60,dynamic,gaussian,0.000519467
+60,static,skewed,0.000443702
+60,dynamic,skewed,0.000542202
+80,static,gaussian,0.000465068
+80,dynamic,gaussian,0.000587913
+80,static,skewed,0.000615116
+80,dynamic,skewed,0.000725135

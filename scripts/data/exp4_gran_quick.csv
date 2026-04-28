@@ -1,0 +1,11 @@
+gran,dist,time
+1,gaussian,0.000468074
+1,skewed,0.000619238
+2,gaussian,0.00116762
+2,skewed,0.000537975
+4,gaussian,0.000519678
+4,skewed,0.00110756
+6,gaussian,0.000973929
+6,skewed,0.000525394
+8,gaussian,0.000685729
+8,skewed,0.000490374

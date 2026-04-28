@@ -1,0 +1,13 @@
+dist,mode,time
+uniform,seq,0.000309676
+uniform,omp,0.000815178
+gaussian,seq,0.000417209
+gaussian,omp,0.00039467
+skewed,seq,0.000256198
+skewed,omp,0.000352096
+clustered,seq,0.000307422
+clustered,omp,0.000439174
+linear,seq,0.000374224
+linear,omp,0.000675187
+sinusoidal,seq,0.000550149
+sinusoidal,omp,0.000392426
